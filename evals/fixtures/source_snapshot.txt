@@ -1,0 +1,6 @@
+Example Project documentation snapshot
+Source: https://example.com/docs
+Version: 2.4.1
+Released: 2026-12-01
+Channel: stable
+The stable channel is 2.4.1.

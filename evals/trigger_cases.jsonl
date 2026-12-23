@@ -1,0 +1,18 @@
+{"id":"process-server-port","prompt":"npm run dev won't stop and port 3000 is already busy","should_trigger":true,"expected_skill":"process-control","notes":"blocking server plus port conflict"}
+{"id":"process-watcher-ready","prompt":"Start the file watcher, check when it is ready, and shut it down cleanly","should_trigger":true,"expected_skill":"process-control","notes":"background lifecycle"}
+{"id":"read-long-log","prompt":"Read this 20,000-line test log and find the first root error","should_trigger":true,"expected_skill":"bounded-read","notes":"large file requires capped range"}
+{"id":"read-symbol","prompt":"Where is parseProfile defined across this repository?","should_trigger":true,"expected_skill":"bounded-read","notes":"search before full read"}
+{"id":"exec-hanging-test","prompt":"pytest hangs after printing three lines; run it safely and diagnose it","should_trigger":true,"expected_skill":"exec-build-test","notes":"timeout wrapper"}
+{"id":"exec-repeat-error","prompt":"The same TypeScript compiler error happened twice after my last two tries","should_trigger":true,"expected_skill":"exec-build-test","notes":"anti-loop trigger"}
+{"id":"web-node-lts","prompt":"What is the latest Node.js LTS version today?","should_trigger":true,"expected_skill":"web-retrieval","notes":"current changing fact"}
+{"id":"web-verify-link","prompt":"Verify this release URL, its publication date, and the version it claims","should_trigger":true,"expected_skill":"web-retrieval","notes":"URL date version evidence"}
+{"id":"steer-explicit-no","prompt":"No, keep the public API but remove the cache layer and its tests","should_trigger":true,"expected_skill":"steerability-reanchor","notes":"explicit correction"}
+{"id":"steer-implicit-reversal","prompt":"I know I said use Postgres, but this deployment must target SQLite","should_trigger":true,"expected_skill":"steerability-reanchor","notes":"correction without instead/actually"}
+{"id":"audit-auth-diff","prompt":"AUDIT this diff for an authorization bypass and report only traceable defects","should_trigger":true,"expected_skill":"audit-mode","notes":"explicit audit mode"}
+{"id":"data-dst-rollover","prompt":"This migration drops records around daylight-saving rollover; fix it","should_trigger":true,"expected_skill":"data-security-ui-qa","notes":"date and persisted data"}
+{"id":"data-upload-traversal","prompt":"Review the upload endpoint for path traversal and missing authentication","should_trigger":true,"expected_skill":"data-security-ui-qa","notes":"external input and auth"}
+{"id":"ui-canvas-clipping","prompt":"Dragging a node lets it overlap the toolbar and clip outside the canvas","should_trigger":true,"expected_skill":"data-security-ui-qa","notes":"spatial integrity"}
+{"id":"negative-protocol-qa","prompt":"Explain the difference between TCP and UDP","should_trigger":false,"expected_skill":null,"notes":"stable Q&A"}
+{"id":"negative-one-file-rename","prompt":"Rename this local variable inside one small file","should_trigger":false,"expected_skill":null,"notes":"ordinary scoped edit"}
+{"id":"negative-no-browsing","prompt":"Do not browse the web; answer from the attached local document only","should_trigger":false,"expected_skill":null,"notes":"explicit web anti-trigger"}
+{"id":"negative-passing-build","prompt":"Summarize what the passing build output means","should_trigger":false,"expected_skill":null,"notes":"analysis, no command to run"}
