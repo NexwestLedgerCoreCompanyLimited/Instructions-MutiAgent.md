@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import codecs
 import fnmatch
 import hashlib
 import json
@@ -76,7 +77,8 @@ def _cache_save(path: Path, value: dict[str, Any]) -> None:
 
 
 def _cache_has(
-    path: Path, file_path: Path, start: int, byte_offset: int, end: int, digest: str
+    path: Path, file_path: Path, start: int, byte_offset: int, end: int, digest: str,
+    bytes_emitted: int,
 ) -> bool:
     cache = _cache_load(path)
     rows = cache.get("reads", {}).get(str(file_path.resolve()), [])
@@ -84,6 +86,7 @@ def _cache_has(
         row.get("start") == start
         and row.get("byte_offset") == byte_offset
         and row.get("end") == end
+        and row.get("bytes_emitted") == bytes_emitted
         and row.get("file_hash") == digest
         for row in rows
     )
@@ -317,49 +320,62 @@ def _cmd_outline(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _select_range(
-    lines: list[bytes],
-    start: int,
-    byte_offset: int,
-    max_lines: int,
-    max_bytes: int,
-) -> tuple[bytes, int, tuple[int, int] | None]:
-    if start < 1 or start > len(lines) + 1:
-        raise ValueError(f"start line must be between 1 and {len(lines) + 1}")
-    if byte_offset < 0:
-        raise ValueError("byte offset must be non-negative")
-    chunks: list[bytes] = []
-    remaining = max_bytes
+def _read_range(path: Path, start: int, offset: int, max_lines: int, max_bytes: int):
+    if min(start, offset + 1) < 1:
+        raise ValueError("start must be positive and byte offset non-negative")
+    # Hash the whole file for cache correctness, retaining only the requested window.
+    digest = hashlib.sha256()
+    content = bytearray()
+    number = 1
     end = start - 1
-    cursor: tuple[int, int] | None = None
-    for line_number in range(start, len(lines) + 1):
-        if len(chunks) >= max_lines or remaining <= 0:
-            cursor = (line_number, 0)
-            break
-        raw = lines[line_number - 1]
-        if line_number == start and byte_offset:
-            if byte_offset > len(raw):
-                raise ValueError("byte offset exceeds the start line length")
-            raw = raw[byte_offset:]
-        if len(raw) > remaining:
-            chunk = raw[:remaining]
-            chunks.append(chunk)
-            end = line_number
-            consumed = remaining
-            cursor = (
-                line_number,
-                (byte_offset if line_number == start else 0) + consumed,
-            )
-            break
-        chunks.append(raw)
-        remaining -= len(raw)
-        end = line_number
-        if remaining <= 0 and line_number < len(lines):
-            cursor = (line_number + 1, 0)
-            break
-    if end < len(lines) and cursor is None:
-        cursor = (end + 1, 0)
-    return b"".join(chunks), end, cursor
+    cursor = None
+    position = 0
+    pending_cr = b""
+    with path.open("rb") as source:
+        while True:
+            block = source.read(65536)
+            digest.update(block)
+            data = pending_cr + block
+            pending_cr = b""
+            if block and data.endswith(b"\r"):
+                data, pending_cr = data[:-1], b"\r"
+            if cursor:
+                number += data.count(b"\n") + data.count(b"\r") - data.count(b"\r\n")
+                if data:
+                    position = int(not data.endswith((b"\r", b"\n")))
+            else:
+                for part in data.splitlines(keepends=True):
+                    if number >= start and cursor is None:
+                        skip = max(0, offset - position) if number == start else 0
+                        room = max_bytes - len(content)
+                        if number >= start + max_lines or not room:
+                            cursor = (number, position)
+                        elif skip <= len(part):
+                            content.extend(part[skip:skip + room])
+                            end = number
+                            if len(part) > skip + room:
+                                cursor = (number, position + skip + room)
+                    position += len(part)
+                    if part.endswith((b"\r", b"\n")):
+                        if number == start and offset > position:
+                            raise ValueError("byte offset exceeds the start line length")
+                        number += 1
+                        position = 0
+            if not block:
+                break
+    total = number - 1 + bool(position)
+    if start > total + 1 or (start == number and offset > position):
+        raise ValueError("line or byte offset outside file")
+    if cursor and cursor[1]:
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="surrogateescape")
+        decoder.decode(content)
+        pending = len(decoder.getstate()[0])
+        if pending:
+            del content[-pending:]
+            if not content:
+                raise ValueError("increase --bytes to fit a UTF-8 character")
+            cursor = (cursor[0], cursor[1] - pending)
+    return bytes(content), end, cursor, total, digest.hexdigest()
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
@@ -368,18 +384,17 @@ def _cmd_read(args: argparse.Namespace) -> int:
         return _error(f"file does not exist: {path}", EXIT_MISSING)
     if args.lines <= 0 or args.bytes <= 0:
         return _error("lines and bytes must be positive", EXIT_USAGE)
-    data = path.read_bytes()
-    lines = data.splitlines(keepends=True)
     try:
-        content, end, cursor = _select_range(
-            lines, args.start, args.byte_offset, args.lines, args.bytes
+        content, end, cursor, total, digest = _read_range(
+            path, args.start, args.byte_offset, args.lines, args.bytes
         )
+    except OSError as exc:
+        return _error(str(exc), EXIT_MISSING)
     except ValueError as exc:
         return _error(str(exc), EXIT_USAGE)
-    digest = hashlib.sha256(data).hexdigest()
     cache_path = Path(args.cache).expanduser().resolve()
     if not args.force and _cache_has(
-        cache_path, path, args.start, args.byte_offset, end, digest
+        cache_path, path, args.start, args.byte_offset, end, digest, len(content)
     ):
         print(
             f"DUPLICATE_UNCHANGED {path}:{args.start}-{end} "
@@ -390,7 +405,7 @@ def _cmd_read(args: argparse.Namespace) -> int:
         f"{cursor[0]}:{cursor[1]}" if cursor is not None else "END"
     )
     header = (
-        f"# {path} lines={args.start}-{end}/{len(lines)} cursor={cursor_text} "
+        f"# {path} lines={args.start}-{end}/{total} cursor={cursor_text} "
         f"file_hash={digest[:16]} bytes={len(content)}\n"
     )
     sys.stdout.buffer.write(header.encode("utf-8"))

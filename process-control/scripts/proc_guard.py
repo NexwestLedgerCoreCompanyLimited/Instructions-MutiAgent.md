@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import re
 import shutil
@@ -167,6 +168,8 @@ def _terminate_group(entry: dict[str, Any], timeout: float) -> dict[str, Any]:
             "exit_code": result.returncode,
         }
 
+    if pid <= 1 or pgid != pid or pgid == os.getpgrp():
+        raise RuntimeError("refusing to signal an invalid or unrelated process group")
     if not _group_alive(pgid):
         return {"terminated": False, "reason": "already exited"}
     os.killpg(pgid, signal.SIGTERM)
@@ -416,13 +419,14 @@ def _cmd_wait_ready(args: argparse.Namespace, state_path: Path) -> int:
             return EXIT_OK
         time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
 
-    termination = _terminate_group(entry, timeout=2.0)
     with _locked_state(state_path) as state:
         current = state["processes"].get(args.name)
-        if current:
-            current["status"] = "timeout"
-            current["ended_at"] = _now()
-            current["termination"] = termination
+        if not current or (current["pid"], current["started_at"]) != (entry["pid"], entry["started_at"]):
+            return _error("tracked process changed while waiting", EXIT_CONFLICT)
+        termination = _terminate_group(current, timeout=2.0)
+        current["status"] = "timeout"
+        current["ended_at"] = _now()
+        current["termination"] = termination
     _emit(
         {
             "status": "timeout",
@@ -571,6 +575,10 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     state_path = Path(args.state).expanduser().resolve()
+    if args.action == "start" and (not args.name.strip() or re.search(r"[/\\\x00-\x1f]", args.name)):
+        return _error("name must be a single non-empty path component", EXIT_USAGE)
+    if hasattr(args, "timeout") and (not math.isfinite(args.timeout) or args.timeout <= 0):
+        return _error("timeout must be finite and positive", EXIT_USAGE)
     if args.action == "wait-ready":
         chosen = [bool(args.http), bool(args.tcp), bool(args.log_regex)]
         if sum(chosen) != 1:

@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from hook_io import disabled, read_input
 from typing import Any
 
 
@@ -59,7 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.max_bytes <= 0:
         print(json.dumps({"error": "max-bytes must be positive"}))
         return 4
-    raw = sys.stdin.read()
+    raw = read_input()
+    if disabled("truncate"):
+        print(raw, end="")
+        return 0
     try:
         payload: Any = json.loads(raw)
     except json.JSONDecodeError:

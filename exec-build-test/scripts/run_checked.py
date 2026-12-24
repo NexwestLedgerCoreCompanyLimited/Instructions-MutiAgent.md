@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shlex
@@ -184,8 +185,8 @@ def _preflight(command: list[str], required: list[str], cwd: Path) -> dict[str, 
                     env_keys.append(match.group(1))
                 if len(env_keys) >= 50:
                     break
-        except OSError:
-            pass
+        except OSError as exc:
+            print(f"WARNING cannot inspect .env keys: {exc}", file=sys.stderr)
     return {
         "cwd": str(cwd.resolve()),
         "runner": command[0],
@@ -301,6 +302,8 @@ def _tail(output: str, max_lines: int, max_bytes: int) -> str:
 
 
 def _git_diff_stat(cwd: Path) -> str:
+    if not shutil.which("git"):
+        return "NOT RUN (git unavailable)"
     root = subprocess.run(
         ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"],
         capture_output=True,
@@ -320,6 +323,8 @@ def _git_diff_stat(cwd: Path) -> str:
             timeout=5,
         )
         body = result.stdout.strip() or "(no tracked changes)"
+        if result.returncode:
+            body = f"git diff failed ({result.returncode}): {result.stderr.strip()}"
         sections.append(f"{label}:\n{body}")
     return "\n".join(sections)
 
@@ -327,6 +332,7 @@ def _git_diff_stat(cwd: Path) -> str:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cwd", default=".")
+    parser.add_argument("--verify", action="store_true", help="mark this project test run for the completion hook")
     parser.add_argument("--timeout", type=float, default=120.0)
     parser.add_argument("--require", action="append", default=[])
     parser.add_argument(
@@ -349,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     if not command:
         print("ERROR a command is required after --", file=sys.stderr)
         return EXIT_USAGE
-    if args.timeout <= 0 or args.tail_lines <= 0 or args.max_output_bytes <= 0:
+    if not math.isfinite(args.timeout) or args.timeout <= 0 or args.tail_lines <= 0 or args.max_output_bytes <= 0:
         print("ERROR timeout and output limits must be positive", file=sys.stderr)
         return EXIT_USAGE
     cwd = Path(args.cwd).expanduser().resolve()
@@ -400,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         [
             "RESULT",
             f"command_exit_code={result['exit_code']}",
+            *([f"verification={loop['status']}"] if args.verify else []),
             f"wrapper_exit_code={EXIT_ANTI_LOOP if loop['status'] == 'STOP_AND_DIAGNOSE' else result['exit_code']}",
             f"timed_out={str(result['timed_out']).lower()}",
             f"termination={result['termination'] or 'none'}",

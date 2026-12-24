@@ -1,24 +1,25 @@
 ---
 name: exec-build-test
-description: Use before builds, tests, lint, typecheck, compilers, package scripts, or any command that can hang or fail repeatedly. Triggers include npm test, pytest, cargo test, make, long logs, timeout risk, and the same failure appearing twice. Do not wrap a fast read-only command with no failure or timeout risk.
+description: Use to run builds, tests, lint, type checks, compilers, package scripts or one-shot commands that can hang or fail repeatedly. Skip read-only lookups, summaries of existing output and long-running services.
 ---
 
-# Checked Execution
+# Run and verify
 
-Run one-shot engineering commands through the checked wrapper.
+Example request — “Run the project's tests and diagnose any failure.”
+Replace /path/to/skill with this skill's absolute directory. Keep the literal script path.
+Stay in the project. Run the check as a single command without a pipeline.
 
-    python3 scripts/run_checked.py --timeout 120 -- \
-      python3 -m unittest discover -s evals -v
-    python3 scripts/run_checked.py --cwd web --require node -- npm test
+1. Read the project's scripts, CI or contributor guide. Use its argv and working directory.
+2. Run the relevant check. Use --verify only for the actual test suite after the latest edit.
+3. Read the exit code, digest and bounded raw tail. Diagnose failures before retrying.
 
-The wrapper prints preflight facts, the sanitized command, command exit code,
-root-cause digest, bounded raw tail, anti-loop state, and Git diff stat.
+Examples for projects with these commands:
 
-## Interpretation
+    python3 "/path/to/skill/scripts/run_checked.py" --timeout 120 --verify -- python3 -m unittest discover -s evals -v
+    python3 "/path/to/skill/scripts/run_checked.py" --cwd web --require node --verify -- npm test
+    python3 "/path/to/skill/scripts/run_checked.py" -- cargo build
 
-- Preserve the command exit code in the report.
-- Wrapper exit 124 means timeout; 127 means a required binary was absent.
-- Wrapper exit 75 means STOP_AND_DIAGNOSE: the same command and error hash failed
-  twice consecutively. Change the diagnosis or approach before running again.
-- Never hide a nonzero exit behind a pipe or a success message.
+- Never substitute a build, echo or no-op for tests. Report unavailable checks as NOT RUN.
+- Report command_exit_code, wrapper exit, raw tail and Git diff stat. Never hide failure behind a pipe.
+- Exit 124 means timeout, 127 missing binary. Exit 75 means the same command/error failed twice. Stop and diagnose.
 - State defaults to .agent-guardrails/exec_state.json.

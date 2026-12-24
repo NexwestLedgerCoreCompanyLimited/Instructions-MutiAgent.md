@@ -1,5 +1,33 @@
 # Guardrails Suite Plan
 
+## Release contract
+
+- Keep all seven skill IDs, four CLI paths, exit codes, state formats and
+  advisory filter interfaces below. Limit the installed policy to 39 lines.
+- Build a new local marketplace in a fresh directory. Never edit user config.
+  Ship Codex and Claude Code manifests and an OpenCode v2 server plugin.
+- Route prompts to skill IDs. Deny common bare servers and warn on large reads.
+  Track successful edit events per session. Ask once at Stop for a passing
+  checked test after edits. Never execute proposed input from a hook.
+- Use project-defined argv for any language. Test real CLI exits and hook
+  payloads, keep offline routing results separate from model evaluations.
+- Verify each batch before the next. Publish only to the approved origin/main.
+
+| Batch | Scope | Check |
+| --- | --- | --- |
+| 1 | PLAN, PROGRESS, AGENTS | baseline suite and policy length |
+| 2 | four workflow skills | validate metadata and CLI paths |
+| 3 | three domain skills, prompt router, routing tests | positive and negative cases |
+| 4 | read, process, checked runner, regression tests | unittest |
+| 5 | pre/post adapters, lifecycle, hook tests | stdin/stdout and failure cases |
+| 6 | registration, OpenCode adapter, packaging, integration tests | isolated install |
+| 7 | bilingual README, hook reference, comparison tasks, PROGRESS | full checks and publication |
+
+The following records the first release. The release contract above supersedes
+its 100-line policy limit and advisory-only distribution.
+
+## Initial release
+
 ## Locked Contract
 
 - Runtime: Python 3 standard library only; POSIX process groups are the primary path.

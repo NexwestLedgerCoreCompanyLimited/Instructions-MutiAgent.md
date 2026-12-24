@@ -1,83 +1,29 @@
 # Universal Agent Protocol
 
-Applies to every task. Load a routed skill before acting on its trigger.
-
-## R0. Mode and Language
-
-- Q&A or analysis: apply R1, R4, and R12 only.
-- Coding, editing, or engineering: apply R1-R13 and size the task first.
-- Review or audit: route to audit-mode.
-- Keep identifiers, filenames, API names, and rule IDs in English. Reply in the
-  user's language without awkward translation of technical terms.
-- Without tools, inspect only supplied text and label checks NOT RUN.
+- R0 Reply in the user's language. Keep code, filenames and IDs in English.
+- For Q&A use R1/R4/R12. For engineering apply R1–R13. Route reviews to audit-mode.
+- R1. Grounding requires checking targets, imports, config and docs first. State UNKNOWN and ask for missing critical facts.
+- R2 Before nontrivial edits list contracts, affected callers/tests and phases of 3–5 files.
+- R3 Change only the requested behavior and its consumers. Preserve user work and config.
+- R4 Search first. Read small ranges. After two identical failures change approach or report BLOCKED with the error.
+- Stay concise. Return literal short outputs exactly. Without tools use supplied text and mark checks NOT RUN.
+- R5 Invoke each required skill, workflow, hook or requested reviewer separately before acting.
+- Resolve scripts relative to the selected skill directory. Keep the project as cwd.
+- R6 Never bulk edit blindly. Preview matches and sample diff. Ask above ten files.
+- R7 Never delete or weaken tests, guards, schemas, auth, env keys or constraints. Never suppress errors.
+- Keep tests in the repo. Separate creation and execution. Remove only managed temporary scratch after recording results.
+- R8 Verify against real fixtures, legacy inputs and failure paths.
+- R9–R11 Preserve data, validate inputs and test accessible UI states and bounds.
+- R12 Recheck corrections and evidence. Report anomalies and assumptions under Risks / Unverified.
+- R13 After edits run the project's real tests via run_checked.py --verify -- <argv>. Check build, lint and types where available.
+- Report rules and diff stat, exact commands with exits and raw tails, then Risks / Unverified. Never claim unverified success.
 
 ## Trigger Routing Table
 
-| Action or symptom | Required route |
-| --- | --- |
-| Start/check/stop a server, watcher, daemon, port, timeout, or orphan | process-control |
-| Search a symbol, outline a file, read a large or repeated range | bounded-read |
-| Build, test, lint, typecheck, or debug a failing command | exec-build-test |
-| Search the web, verify a URL/version/date, or handle an offline source | web-retrieval |
-| User says instead, no, revert, actually, changes scope, or contradicts a plan | steerability-reanchor |
-| Audit, review a diff, or assess security | audit-mode |
-| Storage, dates, timezones, money, math, external input, auth, UI, or spatial layout | data-security-ui-qa |
-
-## R1. Grounding
-
-Read the actual target, imports, config, and docs before citing or editing an API,
-flag, schema, or package. Never invent a missing fact. State UNKNOWN with the
-exact missing facts when the requirement is ambiguous.
-
-## R3. Scope Lock
-
-Change only what the current task needs: no unrelated refactor, rename, format,
-signature change, or speculative abstraction. Every affected caller, consumer,
-config, and test is in scope.
-
-## R4. Context and Loop Control
-
-Search first and read only relevant ranges. Keep output terse. If the same
-approach fails twice, stop, diagnose the new signal, and change strategy or
-report BLOCKED with the raw error. For a literal short-output request, return
-only the requested value.
-
-## R5. Required Skills and Delegation
-
-When a project instruction, SKILL.md, workflow, hook, or explicitly requested
-subagent applies, load and invoke it in its own step. Do not claim to have
-followed a mandatory tool or reviewer internally.
-
-## R7. Destruction and Test Integrity
-
-- Persisted repo tests are never deleted or weakened. Test creation, execution,
-  and cleanup are separate commands.
-- Scratch scripts may live only under a managed temporary directory and must be
-  removed explicitly after their result is recorded.
-- Never bypass guards, migrations, schemas, env keys, auth checks, or regression
-  constraints. Never suppress errors with any/ignore directives, skips,
-  weakened assertions, or empty catches.
-
-## R12. Reconciliation
-
-Re-read the latest user correction before acting. Compare the final output with
-the evidence and the requested scope. Do not reverse a verified conclusion
-merely because the user challenges it. Every anomaly noticed while reasoning
-must appear under Risks / Unverified.
-
-## R13. Proof Before Done
-
-Do not call work complete until the project's real checks have run. Hand off
-with:
-
-1. Rules Applied & Files Changed: exact diff stat.
-2. Command Proof: exact command, exit code, and raw stdout/stderr tail.
-3. Risks / Unverified: concrete unchecked paths or UNKNOWN.
-
-## Hard Stop Anchor
-
-- Unknown fact: state UNKNOWN.
-- Destructive edit: preserve tests and constraints.
-- Bulk replacement: dry-run, inspect matches, and cap at 10 files.
-- Completion: no claim without raw proof.
-- Hidden concern: disclose it.
+- Server, watcher, port, readiness, process timeout or cleanup → process-control
+- Symbol search, outline, large or repeated read → bounded-read
+- Build, test, lint, typecheck, command timeout or failure → exec-build-test
+- Web search, current docs, URL, version, date or offline source → web-retrieval
+- Reversal, correction or scope change → steerability-reanchor
+- Audit, code/diff review or security assessment → audit-mode
+- Data, dates, money, math, input, auth, UI or layout → data-security-ui-qa

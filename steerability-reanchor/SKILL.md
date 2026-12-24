@@ -3,7 +3,10 @@ name: steerability-reanchor
 description: Use immediately when a user correction, contradiction, reversal, scope change, or stale-plan warning appears in an active task, including instead, no, revert, actually, wait, stop that, keep X but remove Y, or changed constraints. Before any edit, emit a four-line Delta Contract. Do not use for an ordinary added detail that does not invalidate an assumption.
 ---
 
-# Steerability Reanchor
+# Apply a correction
+
+Example request — “Keep the CLI, remove the web UI.” Check `git diff --stat`
+for earlier changes in both areas. Preserve unrelated user edits.
 
 Re-anchor to the latest instruction before touching files or tools.
 

@@ -8,15 +8,15 @@ import json
 import re
 import shlex
 import sys
+from hook_io import disabled, read_input
 from pathlib import Path
 from typing import Any
 
 
 SERVER_PATTERNS = [
-    re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?dev(?:\s|$)"),
-    re.compile(r"\b(?:vite|webpack\s+serve|next\s+dev|nuxt\s+dev|flask\s+run)(?:\s|$)"),
-    re.compile(r"\buvicorn\s+\S+"),
-    re.compile(r"\bpython(?:3)?\s+-m\s+http\.server\b"),
+    re.compile(r"^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|watch)(?:\s|$)"),
+    re.compile(r"^(?:vite(?!\s+(?:build|optimize)\b)|webpack serve|next dev|nuxt dev|flask run|uvicorn|rails server)(?:\s|$)"),
+    re.compile(r"^python(?:3(?:\.\d+)?)?\s+(?:-m (?:http\.server|uvicorn|flask run)|manage\.py runserver)\b"),
 ]
 BULK_EDIT = re.compile(
     r"(?:\bsed\s+-[^;\n]*i|\bperl\s+-[^;\n]*p[^;\n]*i|\brg\b[^;\n]*--replace)"
@@ -41,41 +41,57 @@ def _tokens(command: str) -> list[str]:
         return command.split()
 
 
-def _huge_cat(command: str, threshold: int) -> str | None:
-    tokens = _tokens(command)
-    for index, token in enumerate(tokens[:-1]):
-        if token not in {"cat", "head", "tail"}:
-            continue
-        for candidate in tokens[index + 1 :]:
-            if candidate.startswith("-"):
-                continue
-            path = Path(candidate).expanduser()
-            try:
-                if path.is_file() and path.stat().st_size > threshold:
-                    return f"{path} is {path.stat().st_size} bytes; use bounded-read"
-            except OSError:
-                continue
+def large_read(candidate: str, threshold: int, cwd: Path) -> str | None:
+    try:
+        path = cwd / Path(candidate).expanduser()
+        if path.is_file() and path.stat().st_size > threshold:
+            return "Large file. Use bounded-read with a line or byte limit."
+    except (OSError, ValueError, RuntimeError):
+        return None
     return None
 
 
-def _inspect(command: str, huge_file_bytes: int) -> list[str]:
+def commands(command: str):
+    lexer = shlex.shlex(command.replace("\n", ";"), posix=True, punctuation_chars=";&|()")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        tokens = _tokens(command)
+    part = []
+    for token in tokens + [";"]:
+        if re.fullmatch(r"[;&|()]+", token):
+            if part:
+                part[0] = Path(part[0]).name
+                yield part
+                part = []
+        elif part or not (re.match(r"^\w+=", token) or token in {"env", "exec", "npx", "bunx"}):
+            part.append(token)
+
+
+def _inspect(command: str, huge_file_bytes: int, cwd: Path = Path(".")) -> list[str]:
     reasons: list[str] = []
-    if any(pattern.search(command) for pattern in SERVER_PATTERNS) and "proc_guard.py" not in command:
-        reasons.append(
-            "long-running server detected; start it through process-control/scripts/proc_guard.py"
-        )
+    for tokens in commands(command):
+        if tokens[1:] in (["--version"], ["--help"], ["-h"]):
+            continue
+        if any(pattern.match(" ".join(tokens)) for pattern in SERVER_PATTERNS):
+            reasons.append("long-running server detected; start it through process-control/scripts/proc_guard.py")
+        if tokens[0] == "cat":
+            for path in tokens[1:]:
+                if not path.startswith("-"):
+                    warning = large_read(path, huge_file_bytes, cwd)
+                    if warning:
+                        reasons.append(warning)
+                        break
+        if tokens[0] in {"rm", "unlink"}:
+            removed = [token for token in tokens[1:] if not token.startswith("-")]
+            if any(TEST_PATH.search(token.replace("\\", "/")) for token in removed):
+                reasons.append("command appears to remove a persisted test path")
     if BULK_EDIT.search(command):
         reasons.append(
             "bulk in-place edit detected; dry-run, inspect matches, and cap changes at 10 files"
         )
-    tokens = _tokens(command)
-    if tokens and tokens[0] in {"rm", "unlink"}:
-        removed = [token for token in tokens[1:] if not token.startswith("-")]
-        if any(TEST_PATH.search(token.replace("\\", "/")) for token in removed):
-            reasons.append("command appears to remove a persisted test path")
-    huge = _huge_cat(command, huge_file_bytes)
-    if huge:
-        reasons.append(huge)
     return reasons
 
 
@@ -84,7 +100,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--huge-file-bytes", type=int, default=262144)
     args = parser.parse_args(argv)
-    payload, error = _parse(sys.stdin.read())
+    payload, error = _parse(read_input())
+    if disabled("PreToolUse"):
+        print(json.dumps({"decision": "allow", "reasons": []}))
+        return 0
     command = payload.get("command")
     if command is None:
         arguments = payload.get("arguments")

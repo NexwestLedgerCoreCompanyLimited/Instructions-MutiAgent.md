@@ -3,7 +3,11 @@ name: data-security-ui-qa
 description: Use when a change touches persisted data, migrations, imports, exports, dates, timezones, money, calculations, external input, authentication, authorization, secrets, UI states, accessibility, canvas, 2D/3D positioning, drag-and-drop, rotation, clipping, or overlap. Do not use for purely textual Q&A.
 ---
 
-# Data, Security, and UI QA
+# Check affected boundaries
+
+Example request — “Fix missing exports around midnight.” Locate the existing
+export test and run it in UTC and the affected timezone, for example
+`TZ=UTC python3 -m unittest tests.test_export` in a project with that module.
 
 Load only the sections the change touches, but verify every touched boundary.
 

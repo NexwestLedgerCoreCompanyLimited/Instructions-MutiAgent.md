@@ -3,7 +3,10 @@ name: audit-mode
 description: Use when the request starts with AUDIT or AUDIT MODE, asks for a code review, security review, diff audit, or independent QA of an implementation. Inspect only the target and direct callers against the requirement; report traceable defects, not style preferences.
 ---
 
-# Audit Mode
+# Audit the requested change
+
+Example request — “Review the staged patch.” Start with `git diff --cached --stat`,
+then `git diff --cached -- path/to/target`. Skip ordinary feature implementation.
 
 Act as a skeptical senior QA and security auditor who did not write the code.
 Inspect the target diff or code and its direct callers against the stated
